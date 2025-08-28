@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager & Notes Tool</title>
+    <meta name="description" content="A powerful task management and notes organization tool with persistent data storage">
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide-react@0.263.1/dist/umd/lucide-react.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><polyline points='14,2 14,8 20,8'/><line x1='16' y1='13' x2='8' y2='13'/><line x1='16' y1='17' x2='8' y2='17'/><polyline points='10,9 9,9 8,9'/></svg>">
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-size: 18px;
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <div class="loading">Loading Task Manager...</div>
+    </div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { Plus, ChevronDown, ChevronRight, Search, Edit2, Trash2, CheckCircle, Circle, StickyNote, Save, Download, Upload } = lucideReact;
+
+        const TaskNotesManager = () => {
+            // Default data for first-time users
+            const defaultProjects = [
+                {
+                    id: 1,
+                    title: "Welcome to Task Manager",
+                    description: "Your personal productivity companion",
+                    expanded: true,
+                    tasks: [
+                        { id: 1, text: "Explore the task management features", completed: false, priority: "high" },
+                        { id: 2, text: "Try creating a new project", completed: false, priority: "medium" },
+                        { id: 3, text: "Add some notes to the sidebar", completed: false, priority: "medium" },
+                        { id: 4, text: "Customize your workflow", completed: false, priority: "low" }
+                    ],
+                    notes: "Welcome! This is your project notes area. Click the edit icon to modify these notes. Your data is automatically saved to your browser's local storage."
+                },
+                {
+                    id: 2,
+                    title: "Sample Marketing Project",
+                    description: "Example project to show features",
+                    expanded: false,
+                    tasks: [
+                        { id: 5, text: "Research target audience", completed: true, priority: "high" },
+                        { id: 6, text: "Create content calendar", completed: false, priority: "medium" },
+                        { id: 7, text: "Design promotional materials", completed: false, priority: "low" }
+                    ],
+                    notes: "This is a sample project. Feel free to delete it once you've created your own projects!"
+                }
+            ];
+
+            const defaultQuickNotes = "Welcome to Quick Notes! 📝\n\nUse this space for:\n• Quick thoughts and ideas\n• Meeting notes\n• Reminders\n• Brainstorming\n\nYour notes auto-save as you type!";
+
+            // Load data from localStorage
+            const loadData = () => {
+                try {
+                    const savedData = localStorage.getItem('taskManagerData');
+                    if (savedData) {
+                        const parsedData = JSON.parse(savedData);
+                        return {
+                            projects: parsedData.projects && parsedData.projects.length > 0 ? parsedData.projects : defaultProjects,
+                            quickNotes: parsedData.quickNotes !== undefined ? parsedData.quickNotes : defaultQuickNotes
+                        };
+                    }
+                } catch (error) {
+                    console.error('Error loading data from localStorage:', error);
+                }
+                return { projects: defaultProjects, quickNotes: defaultQuickNotes };
+            };
+
+            // Save data to localStorage
+            const saveData = (projectsData, quickNotesData) => {
+                try {
+                    const dataToSave = {
+                        projects: projectsData,
+                        quickNotes: quickNotesData,
+                        lastSaved: new Date().toISOString()
+                    };
+                    localStorage.setItem('taskManagerData', JSON.stringify(dataToSave));
+                    return true;
+                } catch (error) {
+                    console.error('Error saving data to localStorage:', error);
+                    return false;
+                }
+            };
+
+            const initialData = loadData();
+            const [projects, setProjects] = useState(initialData.projects);
+            const [quickNotes, setQuickNotes] = useState(initialData.quickNotes);
+            const [lastSaved, setLastSaved] = useState(new Date());
+            const [saveStatus, setSaveStatus] = useState('saved');
+
+            // Auto-save whenever projects or quickNotes change
+            useEffect(() => {
+                const success = saveData(projects, quickNotes);
+                setLastSaved(new Date());
+                setSaveStatus(success ? 'saved' : 'error');
+                
+                // Clear error status after 3 seconds
+                if (!success) {
+                    setTimeout(() => setSaveStatus('saved'), 3000);
+                }
+            }, [projects, quickNotes]);
+
+            const [searchTerm, setSearchTerm] = useState("");
+            const [newProjectTitle, setNewProjectTitle] = useState("");
+            const [newProjectDesc, setNewProjectDesc] = useState("");
+            const [showNewProject, setShowNewProject] = useState(false);
+
+            const priorityColors = {
+                high: "text-red-600 bg-red-50 border-red-200",
+                medium: "text-yellow-600 bg-yellow-50 border-yellow-200",
+                low: "text-green-600 bg-green-50 border-green-200"
+            };
+
+            const toggleProject = (projectId) => {
+                setProjects(projects.map(project => 
+                    project.id === projectId 
+                        ? { ...project, expanded: !project.expanded }
+                        : project
+                ));
+            };
+
+            const toggleTask = (projectId, taskId) => {
+                setProjects(projects.map(project => 
+                    project.id === projectId 
+                        ? {
+                            ...project,
+                            tasks: project.tasks.map(task =>
+                                task.id === taskId ? { ...task, completed: !task.completed } : task
+                            )
+                          }
+                        : project
+                ));
+            };
+
+            const addProject = () => {
+                if (newProjectTitle.trim()) {
+                    const newProject = {
+                        id: Date.now(),
+                        title: newProjectTitle.trim(),
+                        description: newProjectDesc.trim(),
+                        expanded: true,
+                        tasks: [],
+                        notes: ""
+                    };
+                    setProjects([...projects, newProject]);
+                    setNewProjectTitle("");
+                    setNewProjectDesc("");
+                    setShowNewProject(false);
+                }
+            };
+
+            const addTask = (projectId, taskText) => {
+                if (taskText.trim()) {
+                    const newTask = {
+                        id: Date.now(),
+                        text: taskText.trim(),
+                        completed: false,
+                        priority: "medium"
+                    };
+                    setProjects(projects.map(project =>
+                        project.id === projectId
+                            ? { ...project, tasks: [...project.tasks, newTask] }
+                            : project
+                    ));
+                }
+            };
+
+            const updateTaskPriority = (projectId, taskId, newPriority) => {
+                setProjects(projects.map(project =>
+                    project.id === projectId
+                        ? {
+                            ...project,
+                            tasks: project.tasks.map(task =>
+                                task.id === taskId ? { ...task, priority: newPriority } : task
+                            )
+                          }
+                        : project
+                ));
+            };
+
+            const updateProjectNotes = (projectId, newNotes) => {
+                setProjects(projects.map(project =>
+                    project.id === projectId ? { ...project, notes: newNotes } : project
+                ));
+            };
+
+            const deleteTask = (projectId, taskId) => {
+                setProjects(projects.map(project =>
+                    project.id === projectId
+                        ? { ...project, tasks: project.tasks.filter(task => task.id !== taskId) }
+                        : project
+                ));
+            };
+
+            const deleteProject = (projectId) => {
+                setProjects(projects.filter(project => project.id !== projectId));
+            };
+
+            // Export data
+            const exportData = () => {
+                const dataToExport = {
+                    projects,
+                    quickNotes,
+                    exportDate: new Date().toISOString()
+                };
+                const dataStr = JSON.stringify(dataToExport, null, 2);
+                const dataBlob = new Blob([dataStr], {type: 'application/json'});
+                const url = URL.createObjectURL(dataBlob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `task-manager-backup-${new Date().toISOString().split('T')[0]}.json`;
+                link.click();
+                URL.revokeObjectURL(url);
+            };
+
+            // Import data
+            const importData = (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const importedData = JSON.parse(e.target.result);
+                            if (importedData.projects && Array.isArray(importedData.projects)) {
+                                setProjects(importedData.projects);
+                            }
+                            if (importedData.quickNotes !== undefined) {
+                                setQuickNotes(importedData.quickNotes);
+                            }
+                            alert('Data imported successfully!');
+                        } catch (error) {
+                            alert('Error importing data. Please check the file format.');
+                            console.error('Import error:', error);
+                        }
+                    };
+                    reader.readAsText(file);
+                }
+                event.target.value = ''; // Reset file input
+            };
+
+            const filteredProjects = projects.filter(project =>
+                project.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                project.tasks.some(task => task.text.toLowerCase().includes(searchTerm.toLowerCase()))
+            );
+
+            return (
+                <div className="flex h-screen bg-gray-50">
+                    {/* Main Content */}
+                    <div className="flex-1 flex flex-col">
+                        {/* Header */}
+                        <div className="bg-white border-b border-gray-200 px-6 py-4">
+                            <div className="flex items-center justify-between">
+                                <h1 className="text-2xl font-bold text-gray-900">Task Manager</h1>
+                                <div className="flex items-center space-x-4">
+                                    <div className={`text-xs flex items-center space-x-1 ${
+                                        saveStatus === 'error' ? 'text-red-600' : 'text-gray-500'
+                                    }`}>
+                                        <Save className="h-3 w-3" />
+                                        <span>
+                                            {saveStatus === 'error' ? 'Save failed' : `Auto-saved ${lastSaved.toLocaleTimeString()}`}
+                                        </span>
+                                    </div>
+                                    
+                                    {/* Import/Export buttons */}
+                                    <div className="flex items-center space-x-2">
+                                        <input
+                                            type="file"
+                                            accept=".json"
+                                            onChange={importData}
+                                            style={{ display: 'none' }}
+                                            id="import-file"
+                                        />
+                                        <label
+                                            htmlFor="import-file"
+                                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg flex items-center space-x-1 cursor-pointer transition-colors text-sm"
+                                        >
+                                            <Upload className="h-4 w-4" />
+                                            <span>Import</span>
+                                        </label>
+                                        <button
+                                            onClick={exportData}
+                                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg flex items-center space-x-1 transition-colors text-sm"
+                                        >
+                                            <Download className="h-4 w-4" />
+                                            <span>Export</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="relative">
+                                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                                        <input
+                                            type="text"
+                                            placeholder="Search projects and tasks..."
+                                            value={searchTerm}
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                            className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
+                                    <button
+                                        onClick={() => setShowNewProject(true)}
+                                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                                    >
+                                        <Plus className="h-4 w-4" />
+                                        <span>New Project</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Projects List */}
+                        <div className="flex-1 overflow-y-auto p-6">
+                            {showNewProject && (
+                                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+                                    <h3 className="text-lg font-semibold mb-4">Create New Project</h3>
+                                    <input
+                                        type="text"
+                                        placeholder="Project title..."
+                                        value={newProjectTitle}
+                                        onChange={(e) => setNewProjectTitle(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-md mb-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                    <textarea
+                                        placeholder="Project description..."
+                                        value={newProjectDesc}
+                                        onChange={(e) => setNewProjectDesc(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-md mb-4 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        rows="2"
+                                    />
+                                    <div className="flex space-x-2">
+                                        <button
+                                            onClick={addProject}
+                                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
+                                        >
+                                            Create Project
+                                        </button>
+                                        <button
+                                            onClick={() => setShowNewProject(false)}
+                                            className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-md transition-colors"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="space-y-4">
+                                {filteredProjects.map((project) => (
+                                    <ProjectCard
+                                        key={project.id}
+                                        project={project}
+                                        onToggle={() => toggleProject(project.id)}
+                                        onToggleTask={(taskId) => toggleTask(project.id, taskId)}
+                                        onAddTask={(taskText) => addTask(project.id, taskText)}
+                                        onUpdateTaskPriority={(taskId, priority) => updateTaskPriority(project.id, taskId, priority)}
+                                        onUpdateNotes={(notes) => updateProjectNotes(project.id, notes)}
+                                        onDeleteTask={(taskId) => deleteTask(project.id, taskId)}
+                                        onDeleteProject={() => deleteProject(project.id)}
+                                        priorityColors={priorityColors}
+                                    />
+                                ))}
+                            </div>
+
+                            {filteredProjects.length === 0 && (
+                                <div className="text-center py-12">
+                                    <div className="text-gray-400 mb-4">
+                                        <Search className="h-12 w-12 mx-auto" />
+                                    </div>
+                                    <h3 className="text-lg font-medium text-gray-900 mb-2">No projects found</h3>
+                                    <p className="text-gray-500">
+                                        {searchTerm ? "Try adjusting your search terms" : "Create your first project to get started"}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Quick Notes Sidebar */}
+                    <div className="w-80 bg-white border-l border-gray-200 flex flex-col">
+                        <div className="px-4 py-4 border-b border-gray-200">
+                            <div className="flex items-center space-x-2">
+                                <StickyNote className="h-5 w-5 text-yellow-600" />
+                                <h2 className="text-lg font-semibold text-gray-900">Quick Notes</h2>
+                            </div>
+                        </div>
+                        <div className="flex-1 p-4">
+                            <textarea
+                                value={quickNotes}
+                                onChange={(e) => setQuickNotes(e.target.value)}
+                                placeholder="Jot down quick thoughts, reminders, or ideas..."
+                                className="w-full h-full resize-none border-none focus:ring-0 focus:outline-none text-sm"
+                            />
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const ProjectCard = ({ 
+            project, 
+            onToggle, 
+            onToggleTask, 
+            onAddTask, 
+            onUpdateTaskPriority, 
+            onUpdateNotes, 
+            onDeleteTask, 
+            onDeleteProject, 
+            priorityColors 
+        }) => {
+            const [newTaskText, setNewTaskText] = useState("");
+            const [editingNotes, setEditingNotes] = useState(false);
+            const [notesText, setNotesText] = useState(project.notes);
+
+            const progress = project.tasks.length > 0 ? 
+                Math.round((project.tasks.filter(task => task.completed).length / project.tasks.length) * 100) : 0;
+
+            const handleAddTask = () => {
+                if (newTaskText.trim()) {
+                    onAddTask(newTaskText);
+                    setNewTaskText("");
+                }
+            };
+
+            const handleNotesSubmit = () => {
+                onUpdateNotes(notesText);
+                setEditingNotes(false);
+            };
+
+            return (
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200">
+                    {/* Project Header */}
+                    <div className="p-6 border-b border-gray-100">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-3">
+                                <button
+                                    onClick={onToggle}
+                                    className="text-gray-400 hover:text-gray-600 transition-colors"
+                                >
+                                    {project.expanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+                                </button>
+                                <div>
+                                    <h3 className="text-lg font-semibold text-gray-900">{project.title}</h3>
+                                    <p className="text-sm text-gray-500">{project.description}</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center space-x-4">
+                                <div className="text-right">
+                                    <div className="text-sm font-medium text-gray-900">{progress}% Complete</div>
+                                    <div className="w-24 bg-gray-200 rounded-full h-2 mt-1">
+                                        <div
+                                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                                            style={{ width: `${progress}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={onDeleteProject}
+                                    className="text-gray-400 hover:text-red-600 transition-colors"
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Expanded Content */}
+                    {project.expanded && (
+                        <div className="p-6 space-y-6">
+                            {/* Tasks */}
+                            <div>
+                                <h4 className="text-sm font-medium text-gray-900 mb-3">Tasks</h4>
+                                <div className="space-y-2">
+                                    {project.tasks.map((task) => (
+                                        <div key={task.id} className="flex items-center space-x-3 group">
+                                            <button
+                                                onClick={() => onToggleTask(task.id)}
+                                                className={`transition-colors ${
+                                                    task.completed ? 'text-green-600' : 'text-gray-400 hover:text-green-600'
+                                                }`}
+                                            >
+                                                {task.completed ? <CheckCircle className="h-5 w-5" /> : <Circle className="h-5 w-5" />}
+                                            </button>
+                                            <span className={`flex-1 ${task.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}>
+                                                {task.text}
+                                            </span>
+                                            <select
+                                                value={task.priority}
+                                                onChange={(e) => onUpdateTaskPriority(task.id, e.target.value)}
+                                                className={`text-xs px-2 py-1 border rounded ${priorityColors[task.priority]} opacity-0 group-hover:opacity-100 transition-opacity`}
+                                            >
+                                                <option value="low">Low</option>
+                                                <option value="medium">Medium</option>
+                                                <option value="high">High</option>
+                                            </select>
+                                            <button
+                                                onClick={() => onDeleteTask(task.id)}
+                                                className="text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-all"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Add Task */}
+                                <div className="flex space-x-2 mt-3">
+                                    <input
+                                        type="text"
+                                        placeholder="Add new task..."
+                                        value={newTaskText}
+                                        onChange={(e) => setNewTaskText(e.target.value)}
+                                        onKeyPress={(e) => e.key === 'Enter' && handleAddTask()}
+                                        className="flex-1 px-3 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                    <button
+                                        onClick={handleAddTask}
+                                        className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm transition-colors"
+                                    >
+                                        Add
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Project Notes */}
+                            <div>
+                                <div className="flex items-center justify-between mb-3">
+                                    <h4 className="text-sm font-medium text-gray-900">Project Notes</h4>
+                                    <button
+                                        onClick={() => setEditingNotes(!editingNotes)}
+                                        className="text-gray-400 hover:text-gray-600 transition-colors"
+                                    >
+                                        <Edit2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                                {editingNotes ? (
+                                    <div className="space-y-2">
+                                        <textarea
+                                            value={notesText}
+                                            onChange={(e) => setNotesText(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            rows="3"
+                                            placeholder="Add project notes..."
+                                        />
+                                        <div className="flex space-x-2">
+                                            <button
+                                                onClick={handleNotesSubmit}
+                                                className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm transition-colors"
+                                            >
+                                                Save
+                                            </button>
+                                            <button
+                                                onClick={() => setEditingNotes(false)}
+                                                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-3 py-1 rounded text-sm transition-colors"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="text-sm text-gray-600 bg-gray-50 rounded p-3 min-h-[60px]">
+                                        {project.notes || "No notes yet. Click the edit icon to add some."}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        ReactDOM.render(<TaskNotesManager />, document.getElementById('root'));
+    </script>
+</body>
+</html>
